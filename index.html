@@ -76,6 +76,8 @@ label{display:block;font-weight:700;margin:14px 0 6px}
 .os{display:flex;gap:8px;margin:10px 0}.os button{flex:1;min-height:48px}.os button[aria-pressed=true]{background:var(--main);color:var(--bg)}
 .emr{margin-top:16px;border-top:1px dashed #999;padding-top:10px}.emr h3{margin-top:0}.emrq{margin:8px 0}.emrq svg{display:block;width:min(100%,300px);height:auto;aspect-ratio:1;margin:0 auto 6px;background:#fff}.emrq p{margin:0;font-size:13px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:44px;padding:6px 12px;font-size:16px;font-weight:400;border-width:1px}.chips button[aria-pressed=true]{background:var(--main);color:var(--bg);font-weight:700}
+.otcask{background:var(--yes);border:2px solid var(--acc);border-radius:12px;padding:12px 14px;margin-top:12px;font-size:16px}.otcask p{margin:6px 0}
+.done{background:var(--soft);border:2px solid var(--main);border-radius:12px;padding:12px 14px;margin:12px 0}.done ul{margin:6px 0;padding-left:1.2em}
 .msg{font-size:15px;color:var(--acc);min-height:1.5em;margin-top:8px}
 footer button{font-size:16px}.credit{font-size:13px;border-top:1px solid var(--line);padding-top:12px;margin-top:16px;overflow-wrap:anywhere}.cmsg{color:var(--acc)}
 footer{max-width:720px;margin:0 auto;padding:0 16px 40px;font-size:15px;color:var(--sub)}
@@ -109,7 +111,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 const APP_URL = 'https://yakuzaishi910.github.io/okusuri-check/'; // このページのアドレス（変えるとQR・カレンダーのリンクが使えなくなる）
 const KEY = 'okusuri-check-v1';
 // ★更新するたびに書き換える：バージョン番号と更新日
-const VERSION = '1.1.0', UPDATED = '2026-12-26';
+const VERSION = '1.2.0', UPDATED = '2026-12-26';
 // ご感想アンケート（Googleフォーム）。リンクで開くだけで、ツールからは何も送らない
 const SURVEY_URL = 'https://forms.gle/xoxk3FLBhPpR4i4E8';
 
@@ -325,7 +327,7 @@ const medList = () => `<div class="card">
       <label for="places">受診している医療機関・使っている薬局（任意）</label>
       <textarea id="places" rows="2">${esc(S.places)}</textarea>
       <p class="note">この内容はお薬相談メモに載ります。引き継ぎQRコードには入りません。</p>
-      <div class="row">${S.step === 'medotc' && S.ret === 'result' ? '<button class="go" data-go="result">結果に戻る</button>' : '<button data-go="medsel">登録方法の選択に戻る</button><button class="go" data-go="check">チェックへ進む</button>'}</div></div>`;
+      <div class="row">${S.step === 'medotc' && S.ret === 'result' ? '<button class="go" data-go="result">結果に戻る</button>' : S.step === 'medotc' && S.ret === 'check' ? '<button class="go" data-act="otcdone">チェックに戻る</button>' : '<button data-go="medsel">登録方法の選択に戻る</button><button class="go" data-go="check">チェックへ進む</button>'}</div></div>`;
 
 const V = {
   start() {
@@ -418,6 +420,11 @@ const V = {
       <input id="onm" placeholder="例：〇〇鼻炎カプセル" value="${esc(S.on || '')}">
       <div class="row"><button class="go" data-act="addotc">登録する</button></div>
       <div class="msg" id="msg"></div>
+      ${(() => { const xs = S.meds.filter(m => kindOf(m) === 'x' && m.n.trim()); if (!xs.length) return '';
+        const lab = S.ret === 'result' ? '登録を終えて結果に戻る' : S.ret === 'check' ? '登録を終えてチェックに戻る' : '登録を終えてチェックへ進む';
+        return `<div class="done" id="done"><b>登録済みの市販薬・サプリ（${xs.length}種類）</b><ul>${xs.map(m => `<li>${esc(m.n)}（${esc(m.t)}）</li>`).join('')}</ul>
+        <p>ほかにもあれば、上で種類を選んで「登録する」を押してください。すべて登録したら、下のボタンで次へ進みます。</p>
+        <div class="row"><button class="go" data-act="otcdone">${lab}</button></div></div>`; })()}
       <p class="note">市販薬を買うときも、お薬手帳に記録するか、薬剤師に伝えましょう。相談のときは、箱や袋を持っていくと確実です。</p></div>
       ${medList()}`;
   },
@@ -432,7 +439,8 @@ const V = {
     return `      <div class="card"><h2>${S.page + 1}／4　${g[0]}</h2>
       ${g[1].map((t, j) => { const i = base + j; const p = S.prev && S.prev.ans[i] ? `<span class="prev">前回：${ANS[S.prev.ans[i]]}</span>` : '';
         const h = i !== 0 || !daily() ? '' : S.auto0 ? `<span class="hint">お薬手帳のQRコードから数えると、毎日飲んでいるお薬は${daily()}種類なので、「${ANS[S.ans[0]]}」を選びました。違う場合は選び直してください。</span>` : `<span class="hint">お薬の記録では、毎日飲んでいるお薬は${daily()}種類です</span>`;
-        return `<div class="q"><p>${i + 1}. ${t}${p}${h}</p><div class="opts">${[1, 2, 3].map(a => `<button data-q="${i}" data-a="${a}" aria-pressed="${S.ans[i] === a}">${ANS[a]}</button>`).join('')}</div></div>`; }).join('')}
+        const otc = i === Q_OTC && S.ans[i] === 1 && !S.meds.some(m => kindOf(m) === 'x' && m.n.trim()) ? `<div class="otcask"><b>市販薬・サプリを登録しませんか</b><p>登録しておくと、相談メモに載せて薬剤師に伝えられます。登録が終わったら、このページに戻ってきます。</p><div class="row"><button class="go" data-act="otcnow">今すぐ登録する</button></div><p class="note">あとで登録する場合は、このまま続けてください。結果の画面でもご案内します。</p></div>` : '';
+        return `<div class="q"><p>${i + 1}. ${t}${p}${h}</p><div class="opts">${[1, 2, 3].map(a => `<button data-q="${i}" data-a="${a}" aria-pressed="${S.ans[i] === a}">${ANS[a]}</button>`).join('')}</div>${otc}</div>`; }).join('')}
       <div class="msg" id="msg"></div>
       <div class="row"><button data-act="back">戻る</button><button class="go" data-act="fwd">${S.page < GROUPS.length - 1 ? '次へ' : '結果を見る'}</button></div></div>`;
   },
@@ -519,7 +527,7 @@ const collect = () => {
 };
 // 全体の進み具合：①お薬の登録 ②チェック（4ページ）③結果 ④相談メモ
 const STAGES = ['お薬の登録', 'チェック', '結果', '相談メモ'];
-const stage = () => S.step === 'medotc' && S.ret === 'result' ? 2 : S.step.startsWith('med') && S.step !== 'memo' && S.step !== 'memoin' ? 0 : S.step === 'check' ? 1 : S.step === 'result' ? 2 : 3;
+const stage = () => S.step === 'medotc' && S.ret === 'result' ? 2 : S.step === 'medotc' && S.ret === 'check' ? 1 : S.step.startsWith('med') && S.step !== 'memo' && S.step !== 'memoin' ? 0 : S.step === 'check' ? 1 : S.step === 'result' ? 2 : 3;
 const progress = () => {
   if (S.step === 'start') return '';
   const s = stage(), pct = Math.round(([0.1, 0.2 + S.page * 0.15, 0.85, S.step === 'memo' ? 1 : 0.92][s]) * 100);
@@ -558,9 +566,11 @@ document.addEventListener('click', e => {
     const n = S.on || cat.replace(/（.*$/, ''), tt = (S.on ? cat.replace(/（.*$/, '') + '・' : '') + fq;
     if (S.meds.some(m => kindOf(m) === 'x' && m.n === n)) return say('同じものがすでに登録されています。');
     S.meds.push(Object.assign({n, t: tt, k: 'x'}, oral && S.of === 0 ? {e: true} : {}));
-    S.oc = null; S.on = ''; S.of = 0; draw(); say(`「${n}」を登録しました。ほかにもあれば続けて登録してください。`);
+    S.oc = null; S.on = ''; S.of = 0; draw(); say(`「${n}」を登録しました。`); if ($('done')) $('done').scrollIntoView({block: 'center'});
   }
   else if (a === 'otcret') { S.ret = 'result'; go('medotc'); }
+  else if (a === 'otcnow') { S.ret = 'check'; go('medotc'); }
+  else if (a === 'otcdone') { collect(); if (S.ret === 'result') go('result'); else if (S.ret === 'check') go('check'); else { b.dataset.go = 'check'; S.mm = 'medotc'; if (!S.ans[Q_OTC]) S.ans[Q_OTC] = 1; go('check'); } }
   else if (a === 'skipmeds') { collect(); S.mm = 'medsel'; S.auto0 = 0; go('check'); }
   else if (a === 'local') { const st = stored(); load(decode(st.code), 'local'); go('medsel'); }
   else if (a === 'clear') {
