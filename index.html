@@ -111,7 +111,8 @@ const GROUPS = [
   ['お薬の数と入手先', [
     '毎日飲む薬が6種類以上ある（貼り薬・目薬や、症状があるときだけ飲む薬は数えない）',
     '2か所以上の医療機関から薬をもらっている',
-    '薬局が2か所以上ある、またはお薬手帳が複数ある',
+    '薬局が2か所以上ある',
+    'お薬手帳が2冊以上ある（紙と電子の両方を使っている場合も含む）',
     '市販薬やサプリメントを日常的に使っている']],
   ['最近の体調の変化', [
     '薬が増えたり変わったりしてから、物忘れ・ぼんやり・眠気が増えた気がする',
@@ -130,6 +131,10 @@ const GROUPS = [
     '腎臓の働きが弱いと言われたことがある']]
 ];
 const ITEMS = GROUPS.flatMap(g => g[1]);
+// ページごとの質問の範囲（グループごとに質問数が違ってもよい）
+const PSTART = GROUPS.map((g, i) => GROUPS.slice(0, i).reduce((n, x) => n + x[1].length, 0));
+const pageIdx = p => GROUPS[p][1].map((_, j) => PSTART[p] + j);
+const Q_OTC = ITEMS.indexOf('市販薬やサプリメントを日常的に使っている');
 // お薬の区分：d 毎日の飲み薬／p 頓服／o 外用薬・その他
 const KINDS = [['d', '毎日の飲み薬'], ['p', '頓服（症状があるときに使う薬）'], ['o', '外用薬・その他（貼り薬・塗り薬・目薬・吸入・注射など）'], ['x', '市販薬・サプリ（ドラッグストアなどで買ったもの）']];
 const kname = k => ({d: '毎日の飲み薬', p: '頓服', o: '外用薬・その他', x: '市販薬・サプリ（本人申告）'})[k];
@@ -149,22 +154,27 @@ const dailyP = () => S.meds.filter(m => m.n.trim() && kindOf(m) === 'p' && m.e).
 const dailyX = () => S.meds.filter(m => m.n.trim() && kindOf(m) === 'x' && m.e).length;
 const ANS = ['', 'はい', 'いいえ', 'わからない'];
 // カルテ取り込み用の短い見出し（チェック項目と同じ順）
-const SHORT = ['毎日飲む薬が6種類以上', '複数の医療機関から処方', '複数の薬局・お薬手帳', '市販薬・サプリを日常的に使用', '薬の変更後に物忘れ・ぼんやり・眠気', 'ふらつき・転倒', '便秘・口渇・排尿困難', '睡眠薬（市販薬含む）を使用', '飲み忘れ・飲み残しが多い', '二重に服用したことがある', '目的のわからない薬がある', '服薬管理に家族の手助けが必要', '75歳以上', '長期服用で見直し時期が不明', '体重減少・食事や水分の減少', '腎機能低下を指摘された'];
+const SHORT = ['毎日飲む薬が6種類以上', '複数の医療機関から処方', '複数の薬局を利用', 'お薬手帳が複数', '市販薬・サプリを日常的に使用', '薬の変更後に物忘れ・ぼんやり・眠気', 'ふらつき・転倒', '便秘・口渇・排尿困難', '睡眠薬（市販薬含む）を使用', '飲み忘れ・飲み残しが多い', '二重に服用したことがある', '目的のわからない薬がある', '服薬管理に家族の手助けが必要', '75歳以上', '長期服用で見直し時期が不明', '体重減少・食事や水分の減少', '腎機能低下を指摘された'];
 const WANTS = ['薬の数を減らせるか', '薬の飲み合わせ', '飲み忘れの対策', '物忘れと薬の関係', '市販薬・サプリとの組み合わせ'];
 const NEXT = ['6か月後', '誕生日のころ', 'お盆のころ', '年末年始のころ'];
 const AGES = ['', '20代', '30代', '40代', '50代', '60代', '70代', '80代', '90代以上'];
 
-const blank = () => ({step: 'start', page: 0, who: '本人', age: '', meds: [], places: '', ans: Array(16).fill(0), wants: Array(5).fill(0), concern: '', next: 0, nextDate: '', prev: null, from: ''});
+const blank = () => ({step: 'start', page: 0, who: '本人', age: '', meds: [], places: '', ans: Array(ITEMS.length).fill(0), wants: Array(5).fill(0), concern: '', next: 0, nextDate: '', prev: null, from: ''});
 let S = blank();
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 const today = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
 const fmt = s => s ? `${s.slice(0, 4)}年${+s.slice(4, 6)}月${+s.slice(6, 8)}日` : '';
-const encode = () => `v1-${today()}-${S.ans.join('')}-${S.wants.join('')}-${S.next}`;
+const encode = () => `v2-${today()}-${S.ans.join('')}-${S.wants.join('')}-${S.next}`;
+// v2：答え17個。v1（旧版、答え16個）の3番目「薬局が2か所以上、またはお薬手帳が複数」は2つに分けたため、両方を未回答として読み込む
 const decode = c => {
-  const m = /^v1-(\d{8})-([0-3]{16})-([01]{5})-([0-3])$/.exec((c || '').trim().replace(/^.*#/, ''));
-  return m ? {date: m[1], ans: [...m[2]].map(Number), wants: [...m[3]].map(Number), next: +m[4]} : null;
+  const s = (c || '').trim().replace(/^.*#/, '');
+  let m = /^v2-(\d{8})-([0-3]{17})-([01]{5})-([0-3])$/.exec(s), ans;
+  if (m) ans = [...m[2]].map(Number);
+  else if ((m = /^v1-(\d{8})-([0-3]{16})-([01]{5})-([0-3])$/.exec(s))) { ans = [...m[2]].map(Number); ans.splice(2, 1, 0, 0); }
+  else return null;
+  return {date: m[1], ans, wants: [...m[3]].map(Number), next: +m[4]};
 };
 const load = (p, from) => { S.prev = p; S.ans = p.ans.slice(); S.wants = p.wants.slice(); S.next = p.next; S.from = from; };
 // 端末に残すのは引き継ぎコード（答えの数字と日付）だけ。お薬の名前・医療機関名・年代は保存しない
@@ -412,13 +422,13 @@ const V = {
       ${medList()}`;
   },
   check() {
-    const g = GROUPS[S.page], base = S.page * 4;
+    const g = GROUPS[S.page], base = PSTART[S.page];
     return `      <div class="card"><h2>${S.page + 1}／4　${g[0]}</h2>
       ${g[1].map((t, j) => { const i = base + j; const p = S.prev && S.prev.ans[i] ? `<span class="prev">前回：${ANS[S.prev.ans[i]]}</span>` : '';
         const h = i !== 0 || !daily() ? '' : S.auto0 ? `<span class="hint">お薬手帳のQRコードから数えると、毎日飲んでいるお薬は${daily()}種類なので、「${ANS[S.ans[0]]}」を選びました。違う場合は選び直してください。</span>` : `<span class="hint">お薬の記録では、毎日飲んでいるお薬は${daily()}種類です</span>`;
         return `<div class="q"><p>${i + 1}. ${t}${p}${h}</p><div class="opts">${[1, 2, 3].map(a => `<button data-q="${i}" data-a="${a}" aria-pressed="${S.ans[i] === a}">${ANS[a]}</button>`).join('')}</div></div>`; }).join('')}
       <div class="msg" id="msg"></div>
-      <div class="row"><button data-act="back">戻る</button><button class="go" data-act="fwd">${S.page < 3 ? '次へ' : '結果を見る'}</button></div></div>`;
+      <div class="row"><button data-act="back">戻る</button><button class="go" data-act="fwd">${S.page < GROUPS.length - 1 ? '次へ' : '結果を見る'}</button></div></div>`;
   },
   result() {
     const yes = ITEMS.map((t, i) => [t, i]).filter(([, i]) => S.ans[i] === 1);
@@ -428,7 +438,7 @@ const V = {
       ${yes.map(([t, i]) => `<div class="yes">${i + 1}. ${t}${S.prev && S.prev.ans[i] && S.prev.ans[i] !== 1 ? ' <span class="chg">前回から変化</span>' : ''}</div>`).join('')}
       ${chg.length ? `<p class="note">前回（${fmt(S.prev.date)}）から答えが変わった項目：${chg.length}件</p>` : ''}
       <div class="row"><button data-act="back">答えを直す</button><button class="go" data-go="memoin">相談メモを作る</button></div></div>
-      ${S.ans[3] === 1 && !S.meds.some(m => kindOf(m) === 'x' && m.n.trim()) ? `<div class="card"><h3>市販薬・サプリを登録しませんか</h3><p>「市販薬やサプリメントを日常的に使っている」に「はい」と答えました。登録しておくと、相談メモに載せて薬剤師に伝えられます。</p><div class="row"><button class="go" data-act="otcret">市販薬・サプリを登録する</button></div></div>` : ''}
+      ${S.ans[Q_OTC] === 1 && !S.meds.some(m => kindOf(m) === 'x' && m.n.trim()) ? `<div class="card"><h3>市販薬・サプリを登録しませんか</h3><p>「市販薬やサプリメントを日常的に使っている」に「はい」と答えました。登録しておくと、相談メモに載せて薬剤師に伝えられます。</p><div class="row"><button class="go" data-act="otcret">市販薬・サプリを登録する</button></div></div>` : ''}
       ${consult()}`;
   },
   memoin() {
@@ -460,10 +470,10 @@ const V = {
       ${wants.length ? `<h3>相談したいこと</h3><ul>${wants.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}
       <p>次回のチェック：${nextText()}</p>
       <p style="font-size:13px">このメモは本人・家族が作成したもので、診断や判定ではありません。</p>
+      <div class="qr">${svg}<p>次回、お薬見直しチェックでこのQRコードを撮影すると、前回の続きから始められます。チェックの答えだけが入っています。お名前やお薬の名前は入っておらず、どこにも送信されません。<br>引き継ぎコード：${code}</p></div>
       <div class="emr"><h3>病院・薬局の窓口用（カルテ取り込み用）</h3>
       ${(() => { const qs = emrQRs(); return qs.map((s, i) => `<div class="emrq">${s}<p>${qs.length > 1 ? `${i + 1}／${qs.length}枚目。` : ''}窓口の2次元コードリーダーで読み取ると、このメモの内容（お薬・チェック結果・気になっていること）が文字で入力されます。${qs.length > 1 ? '順番に読み取ってください。' : ''}</p></div>`).join(''); })()}
       </div>
-      <div class="qr">${svg}<p>次回、お薬見直しチェックでこのQRコードを撮影すると、前回の続きから始められます。チェックの答えだけが入っています。お名前やお薬の名前は入っておらず、どこにも送信されません。<br>引き継ぎコード：${code}</p></div>
     </div>
     <div class="noprint">
       <div class="row"><button class="go" data-act="img">メモを画像で保存</button><button data-act="print">印刷・PDF保存</button><button data-act="copy">メモの文章をコピー</button></div>
@@ -523,7 +533,7 @@ const memoText = () => {
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.go === 'check' && S.meds.some(m => m.c) && !($('okc') && $('okc').checked)) { $('conf').scrollIntoView({block: 'start'}); return say('貼り付けたお薬の内容をお薬手帳と見比べて、確認のチェックを入れてから進んでください。'); }
-  if (b.dataset.go === 'check' && S.step.startsWith('med')) { if (S.step !== 'medsel') S.mm = S.step; collect(); if (S.meds.some(m => m.a && m.n.trim())) { S.ans[0] = daily() >= 6 ? 1 : 2; S.auto0 = 1; } else S.auto0 = 0; if (!S.ans[3] && S.meds.some(m => kindOf(m) === 'x' && m.n.trim())) S.ans[3] = 1; }
+  if (b.dataset.go === 'check' && S.step.startsWith('med')) { if (S.step !== 'medsel') S.mm = S.step; collect(); if (S.meds.some(m => m.a && m.n.trim())) { S.ans[0] = daily() >= 6 ? 1 : 2; S.auto0 = 1; } else S.auto0 = 0; if (!S.ans[Q_OTC] && S.meds.some(m => kindOf(m) === 'x' && m.n.trim())) S.ans[Q_OTC] = 1; }
   if (b.dataset.go === 'medotc') S.ret = S.step === 'result' ? 'result' : '';
   if (b.dataset.go) return go(b.dataset.go);
   if (b.dataset.otc) { collect(); S.oc = +b.dataset.otc; S.of = +$('ofq').value; S.on = $('onm').value; draw(); return; }
@@ -555,16 +565,16 @@ document.addEventListener('click', e => {
   else if (a === 'back') {
     const s = S.step;
     if (s === 'check') { if (S.page > 0) { S.page--; go('check'); } else go(S.mm || 'medsel'); }
-    else if (s === 'result') { S.page = 3; go('check'); }
+    else if (s === 'result') { S.page = GROUPS.length - 1; go('check'); }
     else go({medsel: 'start', medqr: 'medsel', medocr: 'medsel', medhand: 'medsel', medotc: S.ret || 'medsel', memoin: 'result', memo: 'memoin'}[s] || 'start');
   }
-  else if (a === 'fwd' && [0, 1, 2, 3].some(j => !S.ans[S.page * 4 + j])) {
+  else if (a === 'fwd' && pageIdx(S.page).some(i => !S.ans[i])) {
     const qs = document.querySelectorAll('.q');
-    [0, 1, 2, 3].forEach(j => { if (!S.ans[S.page * 4 + j]) qs[j].classList.add('miss'); });
+    pageIdx(S.page).forEach((i, j) => { if (!S.ans[i]) qs[j].classList.add('miss'); });
     document.querySelector('.q.miss').scrollIntoView({block: 'center'});
     say('まだ答えていない質問があります（色の付いた質問）。わからないときは「わからない」を選んでください。');
   }
-  else if (a === 'fwd') { if (S.page < 3) { S.page++; go('check'); } else { save(); go('result'); } }
+  else if (a === 'fwd') { if (S.page < GROUPS.length - 1) { S.page++; go('check'); } else { save(); go('result'); } }
   else if (a === 'paste') { collect(); const L = $('paste').value.split(/\n/).map(s => s.trim()).filter(s => s && s.length <= 60).slice(0, 30); let k = 0; L.forEach(s => { if (addMed(s, '')) { k++; S.meds[S.meds.length - 1].c = 1; } }); S.meds = S.meds.filter(m => m.n.trim() || m.t.trim());  draw(); if (k) { $('paste').value = ''; $('conf').scrollIntoView({block: 'start'}); } say(k ? `${k}行をお薬の欄に入れました。下の確認をお願いします。` : 'お薬の名前が見つかりませんでした。上の欄に貼り付けてから「次へ」を押してください。'); }
   else if (a === 'ics') {
     const c = $('cal');
