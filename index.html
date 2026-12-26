@@ -78,6 +78,7 @@ label{display:block;font-weight:700;margin:14px 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:44px;padding:6px 12px;font-size:16px;font-weight:400;border-width:1px}.chips button[aria-pressed=true]{background:var(--main);color:var(--bg);font-weight:700}
 .otcask{background:var(--yes);border:2px solid var(--acc);border-radius:12px;padding:12px 14px;margin-top:12px;font-size:16px}.otcask p{margin:6px 0}
 .done{background:var(--soft);border:2px solid var(--main);border-radius:12px;padding:12px 14px;margin:12px 0}.done ul{margin:6px 0;padding-left:1.2em}
+.sel{border:2px solid var(--main);border-radius:12px;padding:12px 14px;margin:14px 0}.selrow{border-top:1px solid var(--line);padding:10px 0}.selrow label{font-weight:400;font-size:15px;margin:8px 0 4px}
 .msg{font-size:15px;color:var(--acc);min-height:1.5em;margin-top:8px}
 footer button{font-size:16px}.credit{font-size:13px;border-top:1px solid var(--line);padding-top:12px;margin-top:16px;overflow-wrap:anywhere}.cmsg{color:var(--acc)}
 footer{max-width:720px;margin:0 auto;padding:0 16px 40px;font-size:15px;color:var(--sub)}
@@ -111,7 +112,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 const APP_URL = 'https://yakuzaishi910.github.io/okusuri-check/'; // このページのアドレス（変えるとQR・カレンダーのリンクが使えなくなる）
 const KEY = 'okusuri-check-v1';
 // ★更新するたびに書き換える：バージョン番号と更新日
-const VERSION = '1.2.0', UPDATED = '2026-12-26';
+const VERSION = '1.3.1', UPDATED = '2026-12-26';
 // ご感想アンケート（Googleフォーム）。リンクで開くだけで、ツールからは何も送らない
 const SURVEY_URL = 'https://forms.gle/xoxk3FLBhPpR4i4E8';
 
@@ -408,22 +409,23 @@ const V = {
   medotc() {
     return `<div class="card"><h2>市販薬・サプリを登録</h2>
       <p>ドラッグストアなどで買って使っているお薬やサプリを登録します。商品名がわからなくても、種類だけで大丈夫です。</p>
-      <label>種類を選んでください</label>
+      <ol class="steps"><li>使っているものの種類を、<b>当てはまるものすべて</b>選んでください（もう一度押すと選択を外せます）。</li><li>下に出る一覧で、それぞれの使う頻度を選び、商品名がわかれば入れてください。<b>1つの欄には1つの商品だけ</b>を入れます。同じ種類のものを2つ以上使っているときは、「＋ 同じ種類の別の商品を追加」で欄を増やしてください。</li><li>最後に「まとめて登録する」を押します。</li></ol>
       <p class="note">飲み薬</p>
-      <div class="chips">${OTC.map(([c, o, s], i) => o ? `<button data-otc="${i}" aria-pressed="${S.oc === i}">${s ? '★' : ''}${c}</button>` : '').join('')}</div>
+      <div class="chips">${OTC.map(([c, o, s], i) => o ? `<button data-otc="${i}" aria-pressed="${(S.sel || []).some(r => r.k === i)}">${s ? '★' : ''}${c}</button>` : '').join('')}</div>
       <p class="note">飲み薬以外</p>
-      <div class="chips">${OTC.map(([c, o, s], i) => !o ? `<button data-otc="${i}" aria-pressed="${S.oc === i}">${s ? '★' : ''}${c}</button>` : '').join('')}</div>
+      <div class="chips">${OTC.map(([c, o, s], i) => !o ? `<button data-otc="${i}" aria-pressed="${(S.sel || []).some(r => r.k === i)}">${s ? '★' : ''}${c}</button>` : '').join('')}</div>
       <p class="note">★は、病院でもらうと令和9年3月から追加の負担がかかるお薬（OTC類似薬）が含まれる種類です。病院の処方から市販薬に切り替えた方は、忘れずに登録してください。</p>
-      <label for="ofq">使う頻度</label>
-      <select id="ofq">${FREQ.map((f, i) => `<option value="${i}"${(S.of || 0) === i ? ' selected' : ''}>${f}</option>`).join('')}</select>
-      <label for="onm">商品名（わかれば）</label>
-      <input id="onm" placeholder="例：〇〇鼻炎カプセル" value="${esc(S.on || '')}">
-      <div class="row"><button class="go" data-act="addotc">登録する</button></div>
+      ${(() => { const rs = S.sel || []; if (!rs.length) return '<p class="note">種類を選ぶと、ここに頻度と商品名を入れる欄が出ます。</p>';
+        return `<div class="sel"><h3>登録するもの（${rs.length}件）</h3>${rs.map((r, x) => { const same = rs.filter(q => q.k === r.k), no = same.indexOf(r) + 1; return `<div class="selrow"><b>${OTC[r.k][0]}${same.length > 1 ? `（${no}つ目）` : ''}</b>
+          <label for="of${x}">使う頻度</label><select id="of${x}"><option value="">選んでください</option>${FREQ.map((f, i) => `<option value="${i}"${r.f === String(i) ? ' selected' : ''}>${f}</option>`).join('')}</select>
+          <label for="on${x}">商品名（わかれば。1つだけ）</label><input id="on${x}" placeholder="例：〇〇鼻炎カプセル" value="${esc(r.n || '')}">
+          <div class="row"><button data-dup="${x}">＋ 同じ種類の別の商品を追加</button><button data-rm="${x}" aria-label="この欄を消す">この欄を消す</button></div></div>`; }).join('')}
+          <div class="row"><button class="go" data-act="addotc">まとめて登録する（${rs.length}件）</button></div></div>`; })()}
       <div class="msg" id="msg"></div>
       ${(() => { const xs = S.meds.filter(m => kindOf(m) === 'x' && m.n.trim()); if (!xs.length) return '';
         const lab = S.ret === 'result' ? '登録を終えて結果に戻る' : S.ret === 'check' ? '登録を終えてチェックに戻る' : '登録を終えてチェックへ進む';
         return `<div class="done" id="done"><b>登録済みの市販薬・サプリ（${xs.length}種類）</b><ul>${xs.map(m => `<li>${esc(m.n)}（${esc(m.t)}）</li>`).join('')}</ul>
-        <p>ほかにもあれば、上で種類を選んで「登録する」を押してください。すべて登録したら、下のボタンで次へ進みます。</p>
+        <p>登録し忘れたものがあれば、上で種類を選んで追加してください。すべて登録したら、下のボタンで次へ進みます。</p>
         <div class="row"><button class="go" data-act="otcdone">${lab}</button></div></div>`; })()}
       <p class="note">市販薬を買うときも、お薬手帳に記録するか、薬剤師に伝えましょう。相談のときは、箱や袋を持っていくと確実です。</p></div>
       ${medList()}`;
@@ -547,27 +549,39 @@ const memoText = () => {
     ...(S.concern.trim() ? ['', '【気になっていること】', S.concern] : []), '', '引き継ぎコード：' + encode()].join('\n');
 };
 
+const readSel = () => { (S.sel || []).forEach((r, x) => { if ($('of' + x)) { r.f = $('of' + x).value; r.n = $('on' + x).value; } }); };
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.go === 'check' && S.meds.some(m => m.c) && !($('okc') && $('okc').checked)) { $('conf').scrollIntoView({block: 'start'}); return say('貼り付けたお薬の内容をお薬手帳と見比べて、確認のチェックを入れてから進んでください。'); }
   if (b.dataset.go === 'check' && S.step.startsWith('med')) { if (S.step !== 'medsel') S.mm = S.step; collect(); if (S.meds.some(m => m.a && m.n.trim())) { S.ans[0] = daily() >= 6 ? 1 : 2; S.auto0 = 1; } else S.auto0 = 0; if (!S.ans[Q_OTC] && S.meds.some(m => kindOf(m) === 'x' && m.n.trim())) S.ans[Q_OTC] = 1; }
   if (b.dataset.go === 'medotc') S.ret = S.step === 'result' ? 'result' : '';
   if (b.dataset.go) return go(b.dataset.go);
-  if (b.dataset.otc) { collect(); S.oc = +b.dataset.otc; S.of = +$('ofq').value; S.on = $('onm').value; draw(); return; }
+  if (b.dataset.otc) { collect(); readSel(); const k = +b.dataset.otc; S.sel = S.sel || []; if (S.sel.some(r => r.k === k)) S.sel = S.sel.filter(r => r.k !== k); else S.sel.push({k, f: '', n: ''}); draw(); return; }
+  if (b.dataset.dup) { readSel(); const x = +b.dataset.dup; S.sel.splice(x + 1, 0, {k: S.sel[x].k, f: '', n: ''}); draw(); if ($('of' + (x + 1))) $('of' + (x + 1)).focus(); return; }
+  if (b.dataset.rm) { readSel(); S.sel.splice(+b.dataset.rm, 1); draw(); return; }
   if (b.dataset.os) { collect(); const v = $('paste') ? $('paste').value : ''; S.os = b.dataset.os; draw(); if ($('paste')) $('paste').value = v; return; }
   if (b.dataset.q) { if (b.dataset.q === '0') S.auto0 = 0; S.ans[+b.dataset.q] = +b.dataset.a; collect(); draw(); return; }
   if (b.dataset.del) { collect(); S.meds.splice(+b.dataset.del, 1);  draw(); return; }
   if (b.dataset.add) { collect(); S.meds.push({n: '', t: '', k: b.dataset.add}); draw(); $('mn' + (S.meds.length - 1)).focus(); return; }
   const a = b.dataset.act;
   if (a === 'addotc') {
-    collect(); S.of = +$('ofq').value; S.on = $('onm').value.trim();
-    if (S.oc == null) return say('種類を選んでください。');
-    const [cat, oral] = OTC[S.oc], fq = FREQ[S.of];
-    const n = S.on || cat.replace(/（.*$/, ''), tt = (S.on ? cat.replace(/（.*$/, '') + '・' : '') + fq;
-    if (S.meds.some(m => kindOf(m) === 'x' && m.n === n)) return say('同じものがすでに登録されています。');
-    S.meds.push(Object.assign({n, t: tt, k: 'x'}, oral && S.of === 0 ? {e: true} : {}));
-    S.oc = null; S.on = ''; S.of = 0; draw(); say(`「${n}」を登録しました。`); if ($('done')) $('done').scrollIntoView({block: 'center'});
+    collect(); readSel();
+    const rs = S.sel || [];
+    if (!rs.length) return say('種類を選んでください。');
+    const miss = rs.findIndex(r => r.f === '');
+    if (miss >= 0) { say(`使う頻度が選ばれていない欄があります（${OTC[rs[miss].k][0].replace(/（.*$/, '')}）。`); $('of' + miss).focus(); return; }
+    const multi = rs.findIndex(r => /[、,，\/／]|\s{2,}/.test(r.n.trim()));
+    if (multi >= 0) { say('1つの欄には1つの商品名だけを入れてください。同じ種類が2つ以上あるときは「＋ 同じ種類の別の商品を追加」で欄を増やしてください。'); $('on' + multi).focus(); return; }
+    let added = 0;
+    rs.forEach(r => { const [cat, oral] = OTC[r.k], f = +r.f, nm = r.n.trim(), c = cat.replace(/（.*$/, '');
+      let n = nm || c;
+      if (!nm) { let z = 2; while (S.meds.some(m => kindOf(m) === 'x' && m.n === n)) n = `${c}（${z++}つ目）`; }
+      else if (S.meds.some(m => kindOf(m) === 'x' && m.n === n)) return;
+      S.meds.push(Object.assign({n, t: (nm ? c + '・' : '') + FREQ[f], k: 'x'}, oral && f === 0 ? {e: true} : {})); added++; });
+    S.sel = []; draw(); say(added ? `${added}件を登録しました。` : '同じものがすでに登録されています。'); if ($('done')) $('done').scrollIntoView({block: 'center'});
   }
+
+
   else if (a === 'otcret') { S.ret = 'result'; go('medotc'); }
   else if (a === 'otcnow') { S.ret = 'check'; go('medotc'); }
   else if (a === 'otcdone') { collect(); if (S.ret === 'result') go('result'); else if (S.ret === 'check') go('check'); else { b.dataset.go = 'check'; S.mm = 'medotc'; if (!S.ans[Q_OTC]) S.ans[Q_OTC] = 1; go('check'); } }
